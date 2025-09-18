@@ -1,74 +1,69 @@
 #!/usr/bin/env python3
 """
-Git Green Tile Automation
-=========================
-Automatically commits and pushes changes to keep your GitHub contributions green!
-Runs every hour when your laptop is on.
+Git Green Tile Automation - Enhanced Version
+===========================================
+Automatically commits and pushes changes with advanced filtering and timeout handling.
 """
 
 import os
 import subprocess
-import glob
 import json
 import logging
+import fnmatch
 from datetime import datetime
 from pathlib import Path
 import time
 import psutil
 
-# Configuration
-CONFIG = {
-    "search_paths": [
-        str(Path.home()),  # Home directory
-        "/Users",  # macOS users directory  
-        "/home",   # Linux users directory
-        r"C:\Users",  # Windows users directory (raw string)
-        str(Path.home() / "Documents"),
-        str(Path.home() / "Desktop"),
-        str(Path.home() / "Projects"),
-        str(Path.home() / "Code"),
-        str(Path.home() / "Development"),
-        str(Path.home() / "workspace"),
-    ],
-    "excluded_paths": [
-        "node_modules", ".venv", "venv", "__pycache__", 
-        ".git", "dist", "build", "target", ".cache"
-    ],
-    "commit_messages": [
-        "🚀 Auto-commit: Work in progress",
-        "📝 Auto-commit: Code updates", 
-        "✨ Auto-commit: Feature development",
-        "🔧 Auto-commit: Configuration changes",
-        "🐛 Auto-commit: Bug fixes and improvements",
-        "📚 Auto-commit: Documentation updates",
-        "🎨 Auto-commit: Code formatting and cleanup",
-        "⚡ Auto-commit: Performance improvements",
-        "🔄 Auto-commit: Refactoring code",
-        "💾 Auto-commit: Saving progress"
-    ],
-    "log_file": str(Path.home() / "git_automation.log"),
-    "max_search_depth": 3,
-    "vscode_check": True
-}
+# Load configuration
+def load_config():
+    config_file = 'git_automation_config_enhanced.json'
+    if os.path.exists(config_file):
+        with open(config_file, 'r') as f:
+            return json.load(f)
+
+    # Default config if file doesn't exist
+    return {
+        "search_paths": [str(Path.home() / "Documents" / "projects")],
+        "excluded_repositories": [],
+        "included_repositories": [],
+        "repository_patterns_to_exclude": ["**/themes/**", "**/.oh-my-zsh/**"],
+        "repository_patterns_to_include": ["**/projects/**"],
+        "excluded_paths": ["node_modules", ".venv", "venv", "__pycache__", ".git"],
+        "commit_messages": ["🚀 Auto-commit: Work in progress"],
+        "check_vscode": True,
+        "timeout_seconds": 30,
+        "max_file_size_mb": 50,
+        "max_search_depth": 3
+    }
+
+CONFIG = load_config()
+
+# Expand home directory paths
+CONFIG["search_paths"] = [os.path.expanduser(path) for path in CONFIG["search_paths"]]
+CONFIG["excluded_repositories"] = [os.path.expanduser(path) for path in CONFIG["excluded_repositories"]]
+CONFIG["included_repositories"] = [os.path.expanduser(path) for path in CONFIG["included_repositories"]]
 
 # Setup logging
+log_file = os.path.expanduser("~/git_automation.log")
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(levelname)s - %(message)s',
     handlers=[
-        logging.FileHandler(CONFIG["log_file"]),
+        logging.FileHandler(log_file),
         logging.StreamHandler()
     ]
 )
 
-class GitAutomation:
+class GitAutomationEnhanced:
     def __init__(self):
         self.git_repos = []
         self.processed_repos = []
+        self.skipped_repos = []
 
     def is_vscode_running(self):
         """Check if VS Code is running"""
-        if not CONFIG["vscode_check"]:
+        if not CONFIG.get("check_vscode", True):
             return True
 
         for proc in psutil.process_iter(['name']):
@@ -79,13 +74,67 @@ class GitAutomation:
                 continue
         return False
 
+    def should_exclude_repo(self, repo_path):
+        """Check if repository should be excluded based on various filters"""
+
+        # 1. Check explicit exclusion list
+        if repo_path in CONFIG.get("excluded_repositories", []):
+            logging.info(f"  🚫 Excluded by explicit list: {repo_path}")
+            return True
+
+        # 2. If included_repositories is specified, only process those
+        included_repos = CONFIG.get("included_repositories", [])
+        if included_repos and repo_path not in included_repos:
+            logging.info(f"  ⚪ Not in included list: {repo_path}")
+            return True
+
+        # 3. Check exclusion patterns
+        for pattern in CONFIG.get("repository_patterns_to_exclude", []):
+            if fnmatch.fnmatch(repo_path, pattern):
+                logging.info(f"  🚫 Excluded by pattern '{pattern}': {repo_path}")
+                return True
+
+        # 4. Check inclusion patterns (if specified, repo must match at least one)
+        inclusion_patterns = CONFIG.get("repository_patterns_to_include", [])
+        if inclusion_patterns:
+            matches_include = False
+            for pattern in inclusion_patterns:
+                if fnmatch.fnmatch(repo_path, pattern):
+                    matches_include = True
+                    break
+
+            if not matches_include:
+                logging.info(f"  ⚪ Doesn't match any inclusion pattern: {repo_path}")
+                return True
+
+        # 5. Check repository size
+        try:
+            max_size = CONFIG.get("max_file_size_mb", 50) * 1024 * 1024  # Convert to bytes
+            total_size = sum(
+                os.path.getsize(os.path.join(dirpath, filename))
+                for dirpath, dirnames, filenames in os.walk(repo_path)
+                for filename in filenames
+            )
+
+            if total_size > max_size:
+                size_mb = total_size / (1024 * 1024)
+                logging.info(f"  📁 Repository too large ({size_mb:.1f}MB): {repo_path}")
+                return True
+
+        except (OSError, PermissionError):
+            # Skip size check if we can't access files
+            pass
+
+        return False
+
     def find_git_repositories(self):
-        """Find all Git repositories on the system"""
+        """Find all Git repositories with enhanced filtering"""
         logging.info("🔍 Scanning for Git repositories...")
         git_repos = []
 
         for search_path in CONFIG["search_paths"]:
             if not os.path.exists(search_path):
+                logging.warning(f"Search path does not exist: {search_path}")
                 continue
 
             logging.info(f"Searching in: {search_path}")
@@ -93,75 +142,59 @@ class GitAutomation:
             # Use find command for faster searching on Unix systems
             if os.name != 'nt':  # Unix/Linux/macOS
                 try:
-                    cmd = f'find "{search_path}" -maxdepth {CONFIG["max_search_depth"]} -type d -name ".git" 2>/dev/null'
-                    result = subprocess.run(cmd, shell=True, capture_output=True, text=True)
+                    max_depth = CONFIG.get("max_search_depth", 3)
+                    cmd = f'find "{search_path}" -maxdepth {max_depth} -type d -name ".git" 2>/dev/null'
+                    result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=60)
 
                     for git_dir in result.stdout.strip().split('\n'):
                         if git_dir and os.path.exists(git_dir):
                             repo_path = os.path.dirname(git_dir)
-                            if self.is_valid_repo(repo_path):
+                            if self.is_valid_repo(repo_path) and not self.should_exclude_repo(repo_path):
                                 git_repos.append(repo_path)
-                except Exception as e:
-                    logging.warning(f"Error searching {search_path}: {e}")
-            else:  # Windows
-                try:
-                    for root, dirs, files in os.walk(search_path):
-                        # Skip excluded directories
-                        dirs[:] = [d for d in dirs if not any(ex in d for ex in CONFIG["excluded_paths"])]
+                            else:
+                                self.skipped_repos.append(repo_path)
 
-                        if '.git' in dirs:
-                            if self.is_valid_repo(root):
-                                git_repos.append(root)
-
-                        # Limit search depth
-                        if root.count(os.sep) - search_path.count(os.sep) >= CONFIG["max_search_depth"]:
-                            dirs.clear()
-
+                except subprocess.TimeoutExpired:
+                    logging.warning(f"Search timeout for {search_path}")
                 except Exception as e:
                     logging.warning(f"Error searching {search_path}: {e}")
 
         self.git_repos = list(set(git_repos))  # Remove duplicates
-        logging.info(f"📊 Found {len(self.git_repos)} Git repositories")
+
+        logging.info(f"📊 Found {len(self.git_repos)} Git repositories to process")
+        logging.info(f"🚫 Skipped {len(self.skipped_repos)} repositories")
 
         for repo in self.git_repos:
-            logging.info(f"  • {repo}")
+            logging.info(f"  ✅ Will process: {repo}")
 
         return self.git_repos
 
     def is_valid_repo(self, repo_path):
-        """Check if the repository is valid and not in excluded paths"""
+        """Check if the repository is valid and accessible"""
         try:
-            # Check if it's a valid git repo
             result = subprocess.run(
                 ['git', 'rev-parse', '--git-dir'], 
                 cwd=repo_path, 
                 capture_output=True, 
-                text=True
+                text=True,
+                timeout=10
             )
-
-            if result.returncode != 0:
-                return False
-
-            # Check if path contains excluded directories
-            path_parts = Path(repo_path).parts
-            for excluded in CONFIG["excluded_paths"]:
-                if excluded in path_parts:
-                    return False
-
-            return True
-
-        except Exception:
+            return result.returncode == 0
+        except (subprocess.TimeoutExpired, Exception):
             return False
 
     def get_repo_status(self, repo_path):
-        """Get the status of a Git repository"""
+        """Get the status of a Git repository with timeout"""
         try:
+            timeout = CONFIG.get("timeout_seconds", 30)
+
             # Check if there are unstaged changes
             result = subprocess.run(
                 ['git', 'status', '--porcelain'],
                 cwd=repo_path,
                 capture_output=True,
-                text=True
+                text=True,
+                timeout=timeout
             )
 
             if result.returncode != 0:
@@ -170,34 +203,20 @@ class GitAutomation:
             status_lines = result.stdout.strip().split('\n')
             has_changes = any(line.strip() for line in status_lines)
 
-            # Check if there are unpushed commits
+            # Quick check for ahead commits
+            ahead_commits = 0
             try:
-                subprocess.run(
-                    ['git', 'fetch', '--dry-run'],
-                    cwd=repo_path,
-                    capture_output=True,
-                    timeout=30
-                )
-
                 result = subprocess.run(
-                    ['git', 'status', '--branch', '--porcelain=v1'],
+                    ['git', 'rev-list', '--count', 'HEAD', '--not', '--remotes'],
                     cwd=repo_path,
                     capture_output=True,
-                    text=True
+                    text=True,
+                    timeout=10
                 )
-
-                ahead_commits = 0
-                if result.stdout:
-                    for line in result.stdout.split('\n'):
-                        if 'ahead' in line:
-                            try:
-                                ahead_commits = int(line.split('ahead ')[1].split(',')[0].split(']')[0])
-                            except:
-                                pass
-
-            except subprocess.TimeoutExpired:
-                ahead_commits = 0
-                logging.warning(f"Fetch timeout for {repo_path}")
+                if result.returncode == 0 and result.stdout.strip().isdigit():
+                    ahead_commits = int(result.stdout.strip())
+            except (subprocess.TimeoutExpired, Exception):
+                pass
 
             return {
                 'has_changes': has_changes,
@@ -205,18 +224,31 @@ class GitAutomation:
                 'status_output': result.stdout
             }
 
+        except subprocess.TimeoutExpired:
+            logging.warning(f"Status check timeout for {repo_path}")
+            return None
         except Exception as e:
             logging.error(f"Error getting status for {repo_path}: {e}")
             return None
 
     def commit_and_push(self, repo_path):
-        """Commit and push changes in a repository"""
+        """Commit and push changes with timeout protection"""
         try:
             repo_name = os.path.basename(repo_path)
             timestamp = datetime.now().strftime("%Y-%m-%d %H:%M")
+            timeout = CONFIG.get("timeout_seconds", 30)
 
             # Add all changes
-            subprocess.run(['git', 'add', '.'], cwd=repo_path, check=True)
+            result = subprocess.run(
+                ['git', 'add', '.'], 
+                cwd=repo_path, 
+                capture_output=True,
+                timeout=timeout
+            )
+
+            if result.returncode != 0:
+                logging.error(f"  ❌ Failed to add files in {repo_name}")
+                return False
 
             # Create commit message
             import random
@@ -227,7 +259,8 @@ class GitAutomation:
                 ['git', 'commit', '-m', commit_msg],
                 cwd=repo_path,
                 capture_output=True,
-                text=True
+                text=True,
+                timeout=timeout
             )
 
             if result.returncode != 0:
@@ -240,14 +273,14 @@ class GitAutomation:
 
             logging.info(f"  ✅ Committed changes in {repo_name}")
 
-            # Push changes
+            # Push changes with timeout
             try:
                 push_result = subprocess.run(
                     ['git', 'push'],
                     cwd=repo_path,
                     capture_output=True,
                     text=True,
-                    timeout=60
+                    timeout=timeout
                 )
 
                 if push_result.returncode == 0:
@@ -261,12 +294,15 @@ class GitAutomation:
                 logging.warning(f"  ⏰ Push timeout for {repo_name}")
                 return False
 
+        except subprocess.TimeoutExpired:
+            logging.warning(f"  ⏰ Operation timeout for {repo_path}")
+            return False
         except Exception as e:
             logging.error(f"  ❌ Error in commit_and_push for {repo_path}: {e}")
             return False
 
     def process_repositories(self):
-        """Process all repositories - commit and push if needed"""
+        """Process all repositories with timeout protection"""
         if not self.is_vscode_running():
             logging.info("🔍 VS Code not running, skipping automation")
             return
@@ -306,63 +342,16 @@ class GitAutomation:
 
         logging.info(f"📊 Processed {processed_count} repositories, committed {committed_count}")
 
-        # Keep your streak alive with a daily commit
-        self.ensure_daily_commit()
-
-    def ensure_daily_commit(self):
-        """Ensure at least one commit today for the green tile"""
-        today = datetime.now().strftime("%Y-%m-%d")
-
-        # Check if we already made a commit today
-        if any(repo.get('timestamp', '').startswith(today) for repo in self.processed_repos):
-            return
-
-        # Find a repository to make a dummy commit
-        for repo_path in self.git_repos:
-            try:
-                dummy_file = os.path.join(repo_path, '.git_automation_log')
-
-                # Create or update automation log file
-                with open(dummy_file, 'a') as f:
-                    f.write(f"Git automation run: {datetime.now().isoformat()}\n")
-
-                # Add gitignore entry if needed
-                gitignore_path = os.path.join(repo_path, '.gitignore')
-                if os.path.exists(gitignore_path):
-                    with open(gitignore_path, 'r') as f:
-                        content = f.read()
-                        if '.git_automation_log' not in content:
-                            with open(gitignore_path, 'a') as f:
-                                f.write('\n.git_automation_log\n')
-
-                # Commit the log file
-                subprocess.run(['git', 'add', '.git_automation_log'], cwd=repo_path)
-                commit_msg = f"🤖 Daily automation run - {today}"
-
-                result = subprocess.run(
-                    ['git', 'commit', '-m', commit_msg],
-                    cwd=repo_path,
-                    capture_output=True
-                )
-
-                if result.returncode == 0:
-                    subprocess.run(['git', 'push'], cwd=repo_path, timeout=60)
-                    logging.info(f"🎯 Made daily commit in {os.path.basename(repo_path)}")
-                    break
-
-            except Exception as e:
-                continue
-
     def run(self):
         """Main execution function"""
-        logging.info("🚀 Starting Git Automation")
+        logging.info("🚀 Starting Enhanced Git Automation")
         logging.info(f"📅 {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}")
 
         try:
             self.find_git_repositories()
 
             if not self.git_repos:
-                logging.warning("⚠️  No Git repositories found")
+                logging.warning("⚠️  No Git repositories found to process")
                 return
 
             self.process_repositories()
@@ -374,7 +363,7 @@ class GitAutomation:
             logging.error(f"❌ Unexpected error: {e}")
 
 def main():
-    automation = GitAutomation()
+    automation = GitAutomationEnhanced()
     automation.run()
 
 if __name__ == "__main__":

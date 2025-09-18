@@ -1,12 +1,8 @@
 {
   "search_paths": [
-    "~/",
-    "~/Documents", 
-    "~/Desktop",
-    "~/Projects",
-    "~/Code",
-    "~/Development",
-    "~/workspace"
+    "~/Documents/projects",
+    "~/Code", 
+    "~/Development"
   ],
   "excluded_paths": [
     "node_modules", 
@@ -19,18 +15,53 @@
     "target", 
     ".cache"
   ],
+  "excluded_repositories": [
+    "/home/siya/Documents/dinov3",
+    "/home/siya/.oh-my-zsh",
+    "/home/siya/.config/base16-shell",
+    "/home/siya/.zgen",
+    "/home/siya/.cargo",
+    "home/siya/.local",
+    "home/siya/.config",
+    "/home/siya/.nvm",
+    "/home/siya/Fluent-gtk-theme",
+    "/home/siya/WhiteSur-wallpapers",
+    "/home/siya/WhiteSur-gtk-theme",
+    "/home/siya/GNOME-macOS-Tahoe",
+    "/home/siya/NeoCat",
+    "/home/siya/NeoCat/neocat-community-themes"
+  ],
+  "included_repositories": [
+    "/home/siya/Documents/projects/git-auto",
+    "/home/siya/Documents/projects/Documentation",
+    "/home/siya/Documents/projects/visionary",
+    "/home/siya/Documents/projects/sam-integration",
+    "/home/siya/Documents/projects/supervision",
+    "/home/siya/bytebot",
+    "/home/siya/browser-use"
+  ],
+  "repository_patterns_to_exclude": [
+    "**/themes/**",
+    "**/wallpapers/**", 
+    "**/.oh-my-zsh/**",
+    "**/.config/**",
+    "**/dinov3/**"
+  ],
+  "repository_patterns_to_include": [
+    "**/projects/**",
+    "**/Code/**",
+    "**/Development/**"
+  ],
   "commit_messages": [
     "🚀 Auto-commit: Work in progress",
     "📝 Auto-commit: Code updates", 
     "✨ Auto-commit: Feature development",
     "🔧 Auto-commit: Configuration changes",
-    "🐛 Auto-commit: Bug fixes and improvements",
-    "📚 Auto-commit: Documentation updates",
-    "🎨 Auto-commit: Code formatting and cleanup",
-    "⚡ Auto-commit: Performance improvements",
-    "🔄 Auto-commit: Refactoring code"
+    "🐛 Auto-commit: Bug fixes and improvements"
   ],
   "check_vscode": true,
   "max_search_depth": 3,
-  "run_interval_hours": 1
+  "run_interval_hours": 1,
+  "timeout_seconds": 30,
+  "max_file_size_mb": 50
 }
