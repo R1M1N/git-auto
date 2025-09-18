@@ -1,0 +1,36 @@
+{
+  "search_paths": [
+    "~/",
+    "~/Documents", 
+    "~/Desktop",
+    "~/Projects",
+    "~/Code",
+    "~/Development",
+    "~/workspace"
+  ],
+  "excluded_paths": [
+    "node_modules", 
+    ".venv", 
+    "venv", 
+    "__pycache__", 
+    ".git", 
+    "dist", 
+    "build", 
+    "target", 
+    ".cache"
+  ],
+  "commit_messages": [
+    "🚀 Auto-commit: Work in progress",
+    "📝 Auto-commit: Code updates", 
+    "✨ Auto-commit: Feature development",
+    "🔧 Auto-commit: Configuration changes",
+    "🐛 Auto-commit: Bug fixes and improvements",
+    "📚 Auto-commit: Documentation updates",
+    "🎨 Auto-commit: Code formatting and cleanup",
+    "⚡ Auto-commit: Performance improvements",
+    "🔄 Auto-commit: Refactoring code"
+  ],
+  "check_vscode": true,
+  "max_search_depth": 3,
+  "run_interval_hours": 1
+}
