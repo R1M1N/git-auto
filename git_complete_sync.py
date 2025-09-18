@@ -70,6 +70,7 @@ class CompleteGitSync:
         self.skipped_repos = []
 
         # PRIORITY: Secret and Environment Protection (FIRST!)
+                # PRIORITY: Secret and Environment Protection (FIRST!)
         self.priority_gitignore_patterns = [
             "# 🔐 SECRETS AND ENVIRONMENT VARIABLES (HIGH PRIORITY)",
             ".env",
@@ -139,6 +140,7 @@ class CompleteGitSync:
             "# Automation",
             ".git_automation_log"
         ]
+
 
     def is_vscode_running(self):
         """Check if VS Code is running"""
